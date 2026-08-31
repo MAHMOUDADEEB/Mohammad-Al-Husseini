@@ -1,0 +1,522 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="راتبي">
+<meta name="theme-color" content="#0E6B57">
+<title>حاسبة الراتب</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cairo:wght@600;700;800&family=IBM+Plex+Sans+Arabic:wght@400;500;600&display=swap">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+  :root{
+    --ground:#EFF2F1;
+    --card:#FFFFFF;
+    --ink:#141D1A;
+    --muted:#5C6B66;
+    --line:#D8DEDB;
+    --accent:#0E6B57;
+    --accent-soft:#E2EFEB;
+    --off:#F4F6F5;
+    --danger:#A6362C;
+    --danger-soft:#F6E6E4;
+    --sig:#141D1A;
+  }
+  @media (prefers-color-scheme: dark){
+    :root{
+      --ground:#0E1412;
+      --card:#161F1C;
+      --ink:#E9EFEC;
+      --muted:#95A6A0;
+      --line:#26332E;
+      --accent:#4FCBAA;
+      --accent-soft:#172A25;
+      --off:#131A18;
+      --danger:#E88C81;
+      --danger-soft:#2A1917;
+      --sig:#FFFFFF;
+    }
+  }
+
+  *{box-sizing:border-box}
+  html{-webkit-text-size-adjust:100%}
+
+  body{
+    margin:0;
+    background:var(--ground);
+    color:var(--ink);
+    font-family:"IBM Plex Sans Arabic","Segoe UI",system-ui,sans-serif;
+    padding:0 14px calc(40px + env(safe-area-inset-bottom));
+    min-height:100vh;
+  }
+
+  .wrap{width:100%;max-width:520px;margin:0 auto;display:flex;flex-direction:column;gap:14px}
+
+  /* ---------- header ---------- */
+  header{padding:calc(22px + env(safe-area-inset-top)) 0 2px}
+  h1{
+    font-family:"Cairo",sans-serif;font-weight:800;font-size:25px;
+    margin:0 0 5px;line-height:1.3;text-wrap:balance;
+  }
+  .byline{
+    font-family:"Cairo",sans-serif;font-weight:700;font-size:15px;
+    color:var(--sig);direction:ltr;text-align:right;
+    letter-spacing:.01em;display:block;
+  }
+
+  /* ---------- inputs ---------- */
+  input,select{
+    font-family:inherit;font-size:16px;color:var(--ink);
+    background:var(--ground);border:1px solid var(--line);border-radius:11px;
+    padding:11px 12px;width:100%;direction:rtl;-webkit-appearance:none;appearance:none;
+  }
+  select{
+    background-image:linear-gradient(45deg,transparent 50%,var(--muted) 50%),linear-gradient(135deg,var(--muted) 50%,transparent 50%);
+    background-position:14px calc(50% - 2px),19px calc(50% - 2px);
+    background-size:5px 5px,5px 5px;background-repeat:no-repeat;
+  }
+  input:focus-visible,select:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+  input[type="number"]{font-variant-numeric:tabular-nums}
+
+  /* ---------- totals bar ---------- */
+  .sticky{position:sticky;top:0;z-index:20;background:var(--ground);padding:8px 0 4px}
+  .totals{
+    background:var(--card);border:1px solid var(--line);border-radius:16px;
+    padding:9px;display:grid;grid-template-columns:1fr 1fr 1.25fr;gap:7px;
+    box-shadow:0 8px 22px rgba(0,0,0,.10);
+  }
+  .tile{background:var(--ground);border-radius:11px;padding:9px 8px;display:flex;flex-direction:column;gap:2px;text-align:center;align-items:center}
+  .tile .k{font-size:10.5px;color:var(--muted);font-weight:600;line-height:1.3}
+  .tile .v{font-family:"Cairo",sans-serif;font-weight:800;font-size:18px;font-variant-numeric:tabular-nums;line-height:1.25}
+  .tile.final{background:var(--accent-soft)}
+  .tile.final .k{color:var(--accent);opacity:.95}
+  .tile.final .v{color:var(--accent);font-size:20px}
+  .subtotals{
+    display:flex;justify-content:center;gap:14px;flex-wrap:wrap;
+    font-size:12.5px;color:var(--muted);padding:9px 2px 0;
+  }
+  .subtotals b{color:var(--ink);font-weight:600;font-variant-numeric:tabular-nums}
+
+  /* ---------- day rows ---------- */
+  .days{display:flex;flex-direction:column;gap:9px}
+  .day{
+    background:var(--card);border:1px solid var(--line);border-radius:14px;
+    padding:12px;display:flex;flex-direction:column;gap:9px;
+  }
+  .day.off{background:var(--off);opacity:.72}
+  .day.filled{border-color:var(--accent)}
+
+  .dhead{display:flex;align-items:center;gap:9px}
+  .num{
+    flex:0 0 auto;width:26px;height:26px;border-radius:8px;
+    background:var(--accent-soft);color:var(--accent);
+    display:grid;place-items:center;font-size:12.5px;font-weight:700;
+    font-variant-numeric:tabular-nums;
+  }
+  .amt{
+    margin-inline-start:auto;font-family:"Cairo",sans-serif;font-weight:700;
+    font-size:15px;font-variant-numeric:tabular-nums;color:var(--accent);
+  }
+  .badge{
+    margin-inline-start:auto;font-size:12px;font-weight:600;color:var(--muted);
+    background:var(--ground);border-radius:7px;padding:3px 9px;
+  }
+  .dgrid{display:grid;grid-template-columns:1.3fr 1fr;gap:8px}
+  .mini{font-size:11px;color:var(--muted);font-weight:600;margin-bottom:4px;display:block}
+
+  /* ---------- buttons ---------- */
+  .btn{
+    font-family:inherit;font-size:15.5px;font-weight:600;
+    border:1px solid transparent;border-radius:12px;padding:14px;width:100%;
+    cursor:pointer;-webkit-appearance:none;
+  }
+  .btn:active{opacity:.85}
+  .btn:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+  .btn-primary{background:var(--accent);color:#fff}
+  .btn-danger{background:var(--danger-soft);color:var(--danger);border-color:transparent}
+
+  .actions{display:flex;flex-direction:column;gap:9px}
+
+  .msg{font-size:13px;color:var(--muted);text-align:center;line-height:1.7;min-height:1.2em}
+
+  /* ---------- footer ---------- */
+  footer{text-align:center;padding:22px 0 6px;display:flex;flex-direction:column;gap:5px}
+  .sig{
+    font-family:"Cairo",sans-serif;font-weight:800;font-size:19px;
+    letter-spacing:.02em;color:var(--ink);direction:ltr;
+  }
+  .sig-sub{font-size:11.5px;color:var(--muted);letter-spacing:.1em}
+</style>
+</head>
+<body>
+
+<div class="wrap">
+
+  <header>
+    <h1>حاسبة الراتب</h1>
+    <span class="byline">Mohammad Al-Husseini</span>
+  </header>
+
+  <!-- المجاميع -->
+  <div class="sticky">
+    <div class="totals">
+      <div class="tile"><span class="k">مجموع الساعات</span><span class="v" id="tHours">0</span></div>
+      <div class="tile"><span class="k">أيام الدوام</span><span class="v" id="tDays">0</span></div>
+      <div class="tile final"><span class="k">الراتب النهائي</span><span class="v" id="tFinal">0.00 د.أ</span></div>
+    </div>
+    <div class="subtotals">
+      <span>ساعات عادية: <b id="tHn">0</b></span>
+      <span>ساعات الجمعة: <b id="tHf">0</b></span>
+    </div>
+  </div>
+
+  <!-- الأيام -->
+  <div class="days" id="days"></div>
+
+  <!-- الأزرار -->
+  <div class="actions">
+    <button class="btn btn-primary" id="export">📊 حفظ كملف إكسل</button>
+    <button class="btn btn-danger" id="clear">🗑️ حذف جميع البيانات</button>
+    <p class="msg" id="msg">بياناتك بتنحفظ تلقائيًا على جهازك</p>
+  </div>
+
+  <footer>
+    <span class="sig">Mohammad Al-Husseini</span>
+    <span class="sig-sub">SALARY TRACKER</span>
+  </footer>
+
+</div>
+
+<script>
+(function(){
+  "use strict";
+
+  var KEY = 'salary_tracker_v1';
+  var ROWS = 31;
+  var DAY_NAMES = ['الأحد','الاثنين','الثلاثاء','الأربعاء','الخميس','الجمعة','السبت'];
+  var AR_MONTHS = ['كانون الثاني','شباط','آذار','نيسان','أيار','حزيران','تموز','آب','أيلول','تشرين الأول','تشرين الثاني','كانون الأول'];
+  var OFF_DAY = 'الخميس';
+  var FRI = 'الجمعة';
+
+  // ---------- الحالة ----------
+  var RATE_N = 2;   // سعر الساعة العادي
+  var RATE_F = 3;   // سعر ساعة الجمعة
+
+  var state = { rows: [] };
+  for (var i = 0; i < ROWS; i++) state.rows.push({date:'', day:'', hours:''});
+
+  function load(){
+    try{
+      var raw = localStorage.getItem(KEY);
+      if(!raw) return;
+      var d = JSON.parse(raw);
+      if(!d || typeof d !== 'object') return;
+      if(Array.isArray(d.rows)){
+        for(var i = 0; i < ROWS; i++){
+          var r = d.rows[i];
+          if(r && typeof r === 'object'){
+            state.rows[i] = {
+              date:  r.date  ? String(r.date)  : '',
+              day:   r.day   ? String(r.day)   : '',
+              hours: r.hours !== undefined && r.hours !== null ? String(r.hours) : ''
+            };
+          }
+        }
+      }
+    }catch(e){ /* بيانات تالفة — نبدأ من جديد */ }
+  }
+
+  function save(){
+    try{ localStorage.setItem(KEY, JSON.stringify(state)); }
+    catch(e){ setMsg('تعذّر الحفظ على هذا الجهاز'); }
+  }
+
+  // ---------- أدوات ----------
+  function num(v){ var n = parseFloat(v); return isFinite(n) ? n : 0; }
+  function fmt(n){ return (Math.round(n*100)/100).toFixed(2); }
+  function fmtH(n){ return (Math.round(n*100)/100).toString(); }
+
+  function rateFor(day){
+    if(day === OFF_DAY) return 0;
+    if(day === FRI) return RATE_F;
+    return RATE_N;
+  }
+
+  function rowAmount(r){
+    if(r.day === OFF_DAY) return 0;
+    return num(r.hours) * rateFor(r.day);
+  }
+
+  function dayFromDate(iso){
+    if(!iso) return '';
+    var p = iso.split('-');
+    if(p.length !== 3) return '';
+    var d = new Date(Number(p[0]), Number(p[1]) - 1, Number(p[2]));
+    if(isNaN(d.getTime())) return '';
+    return DAY_NAMES[d.getDay()];
+  }
+
+  // الشهر بينستنتج من أول تاريخ مُدخل
+  function monthLabel(){
+    for(var i = 0; i < ROWS; i++){
+      var d = state.rows[i].date;
+      if(d){
+        var p = d.split('-');
+        if(p.length === 3){
+          var mi = Number(p[1]) - 1;
+          if(mi >= 0 && mi <= 11) return AR_MONTHS[mi] + ' ' + p[0];
+        }
+      }
+    }
+    return '';
+  }
+
+  var msgTimer = null;
+  function setMsg(text, sticky){
+    var el = document.getElementById('msg');
+    el.textContent = text;
+    if(msgTimer) clearTimeout(msgTimer);
+    if(!sticky){
+      msgTimer = setTimeout(function(){
+        el.textContent = 'بياناتك بتنحفظ تلقائيًا على جهازك';
+      }, 3500);
+    }
+  }
+
+  // ---------- بناء الصفوف ----------
+  var els = [];
+  function buildRows(){
+    var host = document.getElementById('days');
+    var frag = document.createDocumentFragment();
+
+    for(var i = 0; i < ROWS; i++){
+      (function(idx){
+        var card = document.createElement('div');
+        card.className = 'day';
+
+        var head = document.createElement('div');
+        head.className = 'dhead';
+        var num = document.createElement('span');
+        num.className = 'num';
+        num.textContent = String(idx + 1);
+        var amt = document.createElement('span');
+        amt.className = 'amt';
+        amt.textContent = '—';
+        head.appendChild(num);
+        head.appendChild(amt);
+
+        var g1 = document.createElement('div');
+        g1.className = 'dgrid';
+
+        var wDate = document.createElement('div');
+        wDate.innerHTML = '<span class="mini">التاريخ</span>';
+        var date = document.createElement('input');
+        date.type = 'date';
+        wDate.appendChild(date);
+
+        var wDay = document.createElement('div');
+        wDay.innerHTML = '<span class="mini">اليوم</span>';
+        var day = document.createElement('select');
+        var opt0 = document.createElement('option');
+        opt0.value = ''; opt0.textContent = '—';
+        day.appendChild(opt0);
+        for(var k = 0; k < DAY_NAMES.length; k++){
+          var o = document.createElement('option');
+          o.value = DAY_NAMES[k]; o.textContent = DAY_NAMES[k];
+          day.appendChild(o);
+        }
+        wDay.appendChild(day);
+
+        g1.appendChild(wDate);
+        g1.appendChild(wDay);
+
+        var g2 = document.createElement('div');
+
+        var wH = document.createElement('div');
+        wH.innerHTML = '<span class="mini">عدد الساعات</span>';
+        var hours = document.createElement('input');
+        hours.type = 'number';
+        hours.inputMode = 'decimal';
+        hours.step = '0.5';
+        hours.min = '0';
+        hours.placeholder = '0';
+        wH.appendChild(hours);
+
+        g2.appendChild(wH);
+
+        card.appendChild(head);
+        card.appendChild(g1);
+        card.appendChild(g2);
+        frag.appendChild(card);
+
+        els.push({card:card, amt:amt, date:date, day:day, hours:hours});
+
+        date.addEventListener('change', function(){
+          state.rows[idx].date = date.value;
+          var auto = dayFromDate(date.value);
+          if(auto){ state.rows[idx].day = auto; day.value = auto; }
+          save(); render();
+        });
+        day.addEventListener('change', function(){
+          state.rows[idx].day = day.value;
+          save(); render();
+        });
+        hours.addEventListener('input', function(){
+          state.rows[idx].hours = hours.value;
+          save(); render();
+        });
+      })(i);
+    }
+    host.appendChild(frag);
+  }
+
+  // ---------- العرض ----------
+  function render(){
+    var totalHours = 0, totalAmount = 0, workDays = 0, hN = 0, hF = 0;
+
+    for(var i = 0; i < ROWS; i++){
+      var r = state.rows[i], e = els[i];
+
+      if(document.activeElement !== e.date)  e.date.value  = r.date;
+      if(document.activeElement !== e.day)   e.day.value   = r.day;
+      if(document.activeElement !== e.hours) e.hours.value = r.hours;
+
+      var isOff = (r.day === OFF_DAY);
+      e.card.classList.toggle('off', isOff);
+      e.hours.disabled = isOff;
+
+      var amount = rowAmount(r);
+      var hasData = (!isOff && num(r.hours) > 0);
+      e.card.classList.toggle('filled', hasData);
+
+      var old = e.card.querySelector('.badge');
+      if(old) old.remove();
+
+      if(isOff){
+        e.amt.textContent = '';
+        var b = document.createElement('span');
+        b.className = 'badge';
+        b.textContent = 'عطلة — غير محسوب';
+        e.card.querySelector('.dhead').appendChild(b);
+      } else if(amount > 0){
+        e.amt.textContent = fmt(amount) + ' د.أ';
+      } else {
+        e.amt.textContent = '—';
+      }
+
+      if(!isOff){
+        var h = num(r.hours);
+        totalHours += h;
+        totalAmount += amount;
+        if(r.day === FRI) hF += h; else hN += h;
+        if(h > 0) workDays++;
+      }
+    }
+
+    document.getElementById('tHours').textContent = fmtH(totalHours);
+    document.getElementById('tDays').textContent  = String(workDays);
+    document.getElementById('tHn').textContent    = fmtH(hN);
+    document.getElementById('tHf').textContent    = fmtH(hF);
+    document.getElementById('tFinal').textContent = fmt(totalAmount) + ' د.أ';
+  }
+
+  // ---------- حذف الكل ----------
+  var armed = false, armTimer = null;
+  var clearBtn = document.getElementById('clear');
+  clearBtn.addEventListener('click', function(){
+    if(!armed){
+      armed = true;
+      clearBtn.textContent = '⚠️ متأكد؟ اضغط مرة ثانية للحذف';
+      setMsg('الحذف نهائي وما بينرجع', true);
+      armTimer = setTimeout(function(){
+        armed = false;
+        clearBtn.textContent = '🗑️ حذف جميع البيانات';
+        setMsg('');
+      }, 5000);
+      return;
+    }
+    clearTimeout(armTimer);
+    armed = false;
+    clearBtn.textContent = '🗑️ حذف جميع البيانات';
+    for(var i = 0; i < ROWS; i++) state.rows[i] = {date:'', day:'', hours:''};
+    try{ localStorage.removeItem(KEY); }catch(e){}
+    save(); render();
+    setMsg('تم حذف كل البيانات');
+  });
+
+  // ---------- تصدير إكسل ----------
+  document.getElementById('export').addEventListener('click', function(){
+    if(typeof XLSX === 'undefined'){
+      setMsg('مكتبة الإكسل ما تحمّلت — تأكد من الإنترنت وأعد تحميل الصفحة', true);
+      return;
+    }
+
+    var label = monthLabel() || 'بدون شهر';
+    var aoa = [];
+    aoa.push(['كشف ساعات ورواتب']);
+    aoa.push(['الشهر', label]);
+    aoa.push(['سعر الساعة العادي', RATE_N, 'سعر ساعة الجمعة', RATE_F]);
+    aoa.push([]);
+    aoa.push(['#','التاريخ','اليوم','الساعات','سعر الساعة','المبلغ']);
+
+    var tH = 0, tA = 0, wd = 0, any = false;
+
+    for(var i = 0; i < ROWS; i++){
+      var r = state.rows[i];
+      var isOff = (r.day === OFF_DAY);
+      var h = isOff ? 0 : num(r.hours);
+      var rate = rateFor(r.day);
+      var amount = h * rate;
+
+      if(!r.date && !r.day && h === 0) continue;
+      any = true;
+
+      aoa.push([
+        i + 1,
+        r.date || '',
+        r.day || '',
+        isOff ? 'عطلة' : h,
+        isOff ? '' : rate,
+        isOff ? '' : amount
+      ]);
+
+      if(!isOff){
+        tH += h; tA += amount;
+        if(h > 0) wd++;
+      }
+    }
+
+    if(!any){ setMsg('ما في بيانات للتصدير'); return; }
+
+    aoa.push([]);
+    aoa.push(['أيام الدوام', wd]);
+    aoa.push(['مجموع الساعات', tH]);
+    aoa.push(['الراتب النهائي (د.أ)', tA]);
+
+    try{
+      var ws = XLSX.utils.aoa_to_sheet(aoa);
+      ws['!cols'] = [{wch:5},{wch:14},{wch:12},{wch:10},{wch:12},{wch:12}];
+      ws['!views'] = [{RTL:true}];
+      var wb = XLSX.utils.book_new();
+      var sheetName = (monthLabel() || 'الكشف').replace(/[\\\/\?\*\[\]:]/g,'').slice(0,30);
+      XLSX.utils.book_append_sheet(wb, ws, sheetName);
+      XLSX.writeFile(wb, 'راتب ' + label + '.xlsx');
+      setMsg('تم إنشاء الملف — دوّر عليه بالتنزيلات');
+    }catch(e){
+      setMsg('صار خطأ أثناء إنشاء الملف', true);
+    }
+  });
+
+  // ---------- الإقلاع ----------
+  load();
+  buildRows();
+  render();
+
+})();
+</script>
+
+</body>
+</html>
